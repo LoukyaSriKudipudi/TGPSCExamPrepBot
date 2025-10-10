@@ -7,18 +7,34 @@ const BROADCAST_TOPIC_ID = Number(process.env.BROADCAST_NEWS_GROUP_TOPIC_ID);
 const DELAY_PER_MESSAGE = 2000;
 const BATCH_SIZE = 100;
 
-// Function to log events
+// Function to log events (updated to split long messages)
 async function recordEvent(message) {
   try {
     const groupId = Number(process.env.EVENT_RECORD_GROUP_ID);
     const topicId = Number(process.env.EVENT_RECORD_GROUP_TOPIC_ID);
+    const MAX_LENGTH = 4000; // Telegram safe limit
 
-    await new Promise((res) => setTimeout(res, 1000));
+    // Split long messages
+    const parts = [];
+    for (let i = 0; i < message.length; i += MAX_LENGTH) {
+      parts.push(message.slice(i, i + MAX_LENGTH));
+    }
 
-    return await eventRecordBot.telegram.sendMessage(groupId, message, {
-      ...(topicId ? { message_thread_id: topicId } : {}),
-      parse_mode: "Markdown",
-    });
+    for (const [index, part] of parts.entries()) {
+      // small delay between parts
+      await new Promise((res) => setTimeout(res, 500));
+
+      await eventRecordBot.telegram.sendMessage(
+        groupId,
+        parts.length > 1
+          ? `📄 Part ${index + 1}/${parts.length}\n\n${part}`
+          : part,
+        {
+          ...(topicId ? { message_thread_id: topicId } : {}),
+          parse_mode: "Markdown",
+        }
+      );
+    }
   } catch (err) {
     if (err.response && err.response.error_code === 429) {
       const retryAfter = err.response.parameters.retry_after * 1000;
@@ -49,6 +65,7 @@ async function forwardMessageToAll(msg) {
         await bot.telegram.copyMessage(chatId, msg.chat.id, msg.message_id, {
           ...(topicId ? { message_thread_id: topicId } : {}),
           protect_content: true,
+          parse_mode: "Markdown",
         });
 
         logs.push(`✅ Forwarded to ${chatTitle}`);
@@ -96,22 +113,18 @@ async function forwardMessageToAll(msg) {
 const ALLOWED_USER_ID = 6747845599;
 
 bot.command("forward", async (ctx) => {
-  const commandMessageId = ctx.message.message_id;
-  const chatId = ctx.chat.id;
+  const commandMsgId = ctx.message.message_id;
 
   try {
-    await ctx.deleteMessage(commandMessageId);
+    await ctx.deleteMessage(commandMsgId);
 
     if (ctx.from.id !== ALLOWED_USER_ID) {
       return ctx.reply("❌ You are not authorized to use this command.");
     }
 
-    if (
-      !ctx.message.reply_to_message ||
-      ctx.message.reply_to_message.forum_topic_created
-    ) {
+    if (!ctx.message.reply_to_message) {
       const errorMsg = await ctx.reply(
-        "❌ Please reply to a valid message (text, file, image, or document) — not just the topic header."
+        "❌ Please reply to a valid message to forward."
       );
       setTimeout(() => ctx.deleteMessage(errorMsg.message_id), 5000);
       return;
@@ -126,6 +139,7 @@ bot.command("forward", async (ctx) => {
       setTimeout(() => ctx.deleteMessage(errorMsg.message_id), 5000);
       return;
     }
+
     if (BROADCAST_TOPIC_ID && msg.message_thread_id !== BROADCAST_TOPIC_ID) {
       const errorMsg = await ctx.reply(
         "❌ This message is not from the broadcast topic."
@@ -134,15 +148,19 @@ bot.command("forward", async (ctx) => {
       return;
     }
 
-    await ctx.reply("⏳ Forwarding message to all users...");
+    // Reply immediately
+    await ctx.reply("⏳ Forwarding started… It may take a few minutes.");
 
-    await forwardMessageToAll(msg);
-
-    await ctx.reply("✅ Forwarding completed!");
-  } catch (error) {
-    console.error("❌ Error in forwardnews:", error);
-
-    const errorMsg = await ctx.reply("⚠️ Failed to forward message.");
+    // Run in background (don’t await here)
+    forwardMessageToAll(msg)
+      .then(() => ctx.reply("✅ Forwarding completed!"))
+      .catch((err) => {
+        console.error("❌ Error in forwarding:", err);
+        ctx.reply("⚠️ Forwarding failed.");
+      });
+  } catch (err) {
+    console.error("❌ Error in command handler:", err);
+    const errorMsg = await ctx.reply("⚠️ Something went wrong.");
     setTimeout(() => ctx.deleteMessage(errorMsg.message_id), 5000);
   }
 });

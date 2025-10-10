@@ -46,6 +46,7 @@ async function recordEvent(message) {
           : part,
         {
           ...(topicId ? { message_thread_id: topicId } : {}),
+          parse_mode: "Markdown",
         }
       );
     }
@@ -77,6 +78,7 @@ async function broadcastQuizQuestion() {
     while (true) {
       const chats = await Chat.find({
         quizEnabled: true,
+        canSend: true,
         nextQuizTime: { $lte: new Date() },
       }).limit(batchSize);
 
@@ -99,6 +101,12 @@ async function broadcastQuizQuestion() {
               logs.push(`⚠ Could not delete in ${chatTitle}: ${err.message}`);
             }
           }
+          if (chat.canSend === false) {
+            logs.push(
+              `🚫 Skipped ${chatTitle}: bot has no send rights (canSend=false)`
+            );
+            continue;
+          }
 
           const { question, options, correct, explanation } =
             getQuizQuestionForGroup(chat);
@@ -109,9 +117,17 @@ async function broadcastQuizQuestion() {
             explanation,
           });
           if (validationError) {
-            logs.push(`❌ Failed in ${chatTitle}: ${validationError}`);
+            logs.push(`❌ Skipped in ${chatTitle}: ${validationError}`);
             failedBatch.push(chatTitle);
             allFailedChats.push(chatTitle);
+
+            // Still move to the next question
+            chat.quizIndex = (chat.quizIndex + 1) % quizQuestions.length;
+            chat.nextQuizTime = new Date(
+              Date.now() + (chat.quizFrequencyMinutes || 60) * 60 * 1000
+            );
+            await chat.save();
+
             continue;
           }
 
@@ -144,6 +160,7 @@ async function broadcastQuizQuestion() {
             err.message.includes("bot was kicked")
           ) {
             // Bot removed from group
+            chat.canSend = false;
             chat.quizEnabled = false;
             chat.nextQuizTime = null;
             await chat.save();
@@ -151,14 +168,27 @@ async function broadcastQuizQuestion() {
           } else if (
             err.response?.error_code === 400 &&
             (err.description?.includes("not enough rights to send") ||
-              err.description?.includes("polls"))
+              err.description?.includes("polls") ||
+              (err.description &&
+                err.description.toLowerCase().includes("chat_write_forbidden")))
           ) {
             // Group is locked → disable quizzes
-            chat.quizEnabled = false;
+            chat.canSend = false;
+            chat.quizEnabled = null;
             chat.nextQuizTime = null;
             await chat.save();
             logs.push(
-              `❌ Quiz disabled for ${chatTitle}: group is locked (no send rights)`
+              `❌ Quiz auto disabled for ${chatTitle}: group is locked (no send rights)`
+            );
+          } else if (
+            err.response?.error_code === 400 &&
+            err.description?.toLowerCase().includes("message thread not found")
+          ) {
+            chat.topicId = null;
+            chat.nextQuizTime = new Date(Date.now() + 5000);
+            await chat.save();
+            logs.push(
+              `⚠ Topic deleted in ${chatTitle}, sending future quizzes in main chat`
             );
           } else {
             logs.push(`❌ Failed in ${chatTitle}: ${err.message}`);

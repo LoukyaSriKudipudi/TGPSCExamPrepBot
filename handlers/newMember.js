@@ -30,7 +30,9 @@ module.exports = () => {
       setTimeout(async () => {
         try {
           await ctx.reply(
-            `👋 Thank you for adding me in ${chatTitle}!\n\n⚠️ For the bot to work smoothly, please grant it admin rights in this group.`
+            `👋 Thanks for adding me to ${chatTitle}!\n\n` +
+              `⚠️ I need admin rights to work properly. Please grant them so I can send quizzes.\n\n` +
+              `📝 I post quizzes every hour, 24/7, to help with your practice.\n\n`
           );
         } catch (err) {
           console.warn(

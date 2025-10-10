@@ -3,23 +3,50 @@ const bot = require("../utils/telegramBot");
 
 module.exports = () => {
   bot.command("settopic", async (ctx) => {
-    if (ctx.chat.type === "private" || ctx.chat.id > 0) {
-      const message = await ctx.reply(
-        "❌ Facts and quizzes are not available in private chats."
-      );
-      setTimeout(
-        () => ctx.telegram.deleteMessage(ctx.chat.id, message.message_id),
-        10000
-      );
-      return;
+    try {
+      // 🔒 Block private chats
+      if (ctx.chat.type === "private" || ctx.chat.id > 0) {
+        try {
+          const message = await ctx.reply(
+            "❌ Facts and quizzes are not available in private chats."
+          );
+          setTimeout(async () => {
+            try {
+              await ctx.telegram.deleteMessage(ctx.chat.id, message.message_id);
+            } catch (err) {}
+          }, 10000);
+        } catch (err) {
+          console.error("⚠ Failed to send private chat warning:", err.message);
+        }
+        return;
+      }
+
+      // 🧭 Extract chat info
+      const chatId = ctx.chat.id;
+      const chatTitle = ctx.chat.title || ctx.from.first_name || "Unknown Chat";
+      const topicId = ctx.message?.message_thread_id || null;
+
+      // 💾 Save chat safely
+      try {
+        await saveChat(chatId, topicId, chatTitle);
+      } catch (err) {
+        console.error("⚠ Failed to save chat:", err.message);
+      }
+
+      // 📨 Confirmation message
+      try {
+        if (topicId) {
+          await ctx.reply("📝 This topic has been set for update!");
+        } else {
+          await ctx.reply(
+            "📝 Updates will be sent to the main chat (no topic)."
+          );
+        }
+      } catch (err) {
+        console.error("⚠ Failed to send confirmation message:", err.message);
+      }
+    } catch (err) {
+      console.error("🚨 /settopic command failed:", err.message);
     }
-    const chatId = ctx.chat.id;
-    const chatTitle = ctx.chat.title || ctx.from.first_name || null;
-    const topicId = ctx.message.message_thread_id || null;
-
-    await saveChat(chatId, topicId, chatTitle);
-
-    if (topicId) ctx.reply("📝 This topic has been set for update!");
-    else ctx.reply("📝 Updates will be sent to the main chat (no topic).");
   });
 };

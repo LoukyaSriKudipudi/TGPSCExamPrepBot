@@ -1,5 +1,5 @@
-const bot = require("../../loukyasribot/utils/telegramBot");
-const Chat = require("../../loukyasribot/models/chats");
+const bot = require("../utils/telegramBot");
+const Chat = require("../models/chats");
 
 bot.command("help", async (ctx) => {
   const chatId = ctx.chat.id;
@@ -8,10 +8,10 @@ bot.command("help", async (ctx) => {
   const helpMessage = `
 🤖 *Available Commands*:
 
-/startfacts  
+/startquiz  
 _Enable fact and quizzes broadcasts in this chat_
 
-/stopfacts  
+/stopquiz  
 _Disable fact and quizzes broadcasts in this chat_
 
 /settopic

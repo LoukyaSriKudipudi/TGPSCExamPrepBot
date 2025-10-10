@@ -12,7 +12,11 @@ bot.command("developer", async (ctx) => {
       `Telegram: @LoukyaSri\n` +
       `🌐 Bot Website: <a href="https://bot.loukyasri.pro/">bot.loukyasri.pro</a>\n` +
       `📂 Portfolio: <a href="https://loukyasri.pro/">loukyasri.pro</a>\n\n` +
-      `💡 Want a similar or custom bot? Contact @LoukyaSri.`
+      `💡 Want a similar or custom bot? Contact @LoukyaSri.\n\n` +
+      `✨ Try our other bots:\n` +
+      `@APPSCQuizBot - Andhra Pradesh Exams Preparation Bot\n` +
+      `@TGPSCQuizBot - Telangana Exams Preparation Bot\n` +
+      `@LoukyaSriBot - All Exams Preparation Bot with AI`
   );
 });
 
@@ -61,6 +65,10 @@ const getStats = async () => {
 
 // Stats command
 bot.command("stats", async (ctx) => {
+  const adminId = 7665398753;
+  if (ctx.from.id !== adminId) {
+    return ctx.reply("❌ Unauthorized");
+  }
   const { groupsCount, usersCount, quizEnabledCount } = await getStats();
 
   await ctx.replyWithHTML(

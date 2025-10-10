@@ -11,6 +11,7 @@ connectDB()
     newMember();
     require("./services/factsService");
     require("./services/forwardService");
+    require("./services/pvtFwdService");
 
     // 3️⃣ Load update/broadcast services AFTER dependencies
     const { broadcastFact } = require("./services/updateService");
@@ -25,6 +26,7 @@ connectDB()
     const setTopic = require("./handlers/setTopic");
     setTopic();
     require("./handlers/developer");
+    require("./handlers/shutdown");
 
     // // 5️⃣ Load controllers
     require("./controllers/helpCommand");
@@ -43,9 +45,18 @@ connectDB()
     cron.schedule("* * * * *", broadcastQuizQuestion, {
       timezone: "Asia/Kolkata",
     });
-    cron.schedule("45 9-21/2 * * *", broadcastFact, {
-      timezone: "Asia/Kolkata",
-    });
+    const checkAndUpdateCanSend = require("./utils/canSend");
+
+    cron.schedule(
+      "0 6-21 * * *",
+      async () => {
+        await checkAndUpdateCanSend();
+      },
+      { timezone: "Asia/Kolkata" }
+    );
+    // cron.schedule("45 9-21/2 * * *", broadcastFact, {
+    //   timezone: "Asia/Kolkata",
+    // });
     console.log("---All cron jobs scheduled---");
   })
   .catch((err) => console.error("MongoDB connection error:", err));
@@ -59,4 +70,3 @@ connectDB()
 // });
 
 // bot.telegram.deleteMessage(chatId, messageId);
-// https://t.me/venky123studyhub/392198
